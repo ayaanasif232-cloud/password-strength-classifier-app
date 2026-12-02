@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Password Strength Checker</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      max-width: 540px;
+      margin: 48px auto;
+      padding: 0 16px;
+      background-color: #f8fafc;
+      color: #0f172a;
+    }
+    .card {
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      border-radius: 10px;
+      padding: 24px;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.04);
+    }
+    input[type="password"], input[type="text"] {
+      width: 100%;
+      padding: 10px 12px;
+      margin: 10px 0;
+      border: 1px solid #cbd5e1;
+      border-radius: 6px;
+      font-size: 15px;
+      box-sizing: border-box;
+    }
+    button {
+      background-color: #1e3a5f;
+      color: #ffffff;
+      border: none;
+      padding: 10px 18px;
+      border-radius: 6px;
+      font-size: 15px;
+      cursor: pointer;
+    }
+    button:hover {
+      background-color: #152a45;
+    }
+    .result {
+      margin-top: 18px;
+      padding: 14px;
+      border-radius: 8px;
+      background-color: #f1f5f9;
+      display: none;
+      line-height: 1.5;
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h2>Password Strength Checker</h2>
+    <p>Enter a password below to evaluate its strength using the trained backend model.</p>
+    <input id="pwInput" type="password" placeholder="Enter password..." />
+    <label>
+      <input id="showPw" type="checkbox" /> Show password
+    </label>
+    <br /><br />
+    <button id="checkBtn" type="button">Check Strength</button>
+    <div id="resultBox" class="result"></div>
+  </div>
+
+  <script>
+    const pwInput = document.getElementById("pwInput");
+    const showPw = document.getElementById("showPw");
+    const checkBtn = document.getElementById("checkBtn");
+    const resultBox = document.getElementById("resultBox");
+
+    // Uses same origin when served by FastAPI, or falls back to 127.0.0.1:8000 when opened from another port/file
+    const API_BASE = window.location.protocol.startsWith("http") && window.location.port === "8000"
+      ? ""
+      : "http://127.0.0.1:8000";
+
+    showPw.addEventListener("change", () => {
+      pwInput.type = showPw.checked ? "text" : "password";
+    });
+
+    checkBtn.addEventListener("click", async () => {
+      const password = pwInput.value;
+      if (!password) return;
+
+      try {
+        const res = await fetch(`${API_BASE}/predict`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ password }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          resultBox.style.display = "block";
+          resultBox.innerHTML = `<strong>Backend Error:</strong> ${data.detail || "Request failed."}`;
+          return;
+        }
+        resultBox.style.display = "block";
+        resultBox.innerHTML = `
+          <strong>Predicted Strength:</strong> ${data.strength_label} (Class ${data.strength_code})<br />
+          <strong>Probabilities:</strong> Weak=${data.probabilities.weak_0}, Medium=${data.probabilities.medium_1}, Strong=${data.probabilities.strong_2}<br />
+          <strong>Tips:</strong> ${data.security_tips.length ? data.security_tips.join(" ") : "Strong password composition."}
+        `;
+      } catch (err) {
+        resultBox.style.display = "block";
+        resultBox.innerHTML =
+          "<strong>Error:</strong> Could not reach backend at http://127.0.0.1:8000/predict. Make sure you ran: <code>uvicorn backend.app:app --reload --port 8000</code>";
+      }
+    });
+  </script>
+</body>
+</html>
